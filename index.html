@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Exploding 3D Particle Orb - Fixed</title>
+    <style>
+        body,
+        html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #canvas-container {
+            width: 400px;
+            height: 400px;
+            border: 1px solid #222;
+            border-radius: 24px;
+            background: #000;
+            box-shadow: 0 0 40px rgba(168, 85, 247, 0.15);
+            cursor: pointer;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="canvas-container"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+        camera.position.z = 4;
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(400, 400);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        container.appendChild(renderer.domElement);
+
+        // ზუმი ისევ მუშაობს
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.enableRotate = false;
+        controls.enableZoom = true;
+
+        const particleCount = 4000;
+        const geometry = new THREE.BufferGeometry();
+
+        const positions = new Float32Array(particleCount * 3);
+        const originalPositions = new Float32Array(particleCount * 3);
+        const explosionDirections = new Float32Array(particleCount * 3);
+
+        for (let i = 0; i < particleCount; i++) {
+            const u = Math.random();
+            const v = Math.random();
+            const theta = u * 2.0 * Math.PI;
+            const phi = Math.acos(2.0 * v - 1.0);
+            const r = 1.3;
+
+            const x = r * Math.sin(phi) * Math.cos(theta);
+            const y = r * Math.sin(phi) * Math.sin(theta);
+            const z = r * Math.cos(phi);
+
+            positions[i * 3] = x;
+            positions[i * 3 + 1] = y;
+            positions[i * 3 + 2] = z;
+
+            originalPositions[i * 3] = x;
+            originalPositions[i * 3 + 1] = y;
+            originalPositions[i * 3 + 2] = z;
+
+            explosionDirections[i * 3] = x * (Math.random() * 2 + 1);
+            explosionDirections[i * 3 + 1] = y * (Math.random() * 2 + 1);
+            explosionDirections[i * 3 + 2] = z * (Math.random() * 2 + 1);
+        }
+
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+        const material = new THREE.PointsMaterial({
+            size: 0.028,
+            color: 0xa855f7,
+            transparent: true,
+            opacity: 0.8,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+
+        const particleSystem = new THREE.Points(geometry, material);
+        scene.add(particleSystem);
+
+        let isExploded = false;
+        let explosionProgress = 0;
+
+        // კლიკის ლოგიკა, რომელიც მრავალჯერადად მუშაობს
+        container.addEventListener('click', () => {
+            // აფეთქება დაიწყება მხოლოდ მაშინ, როცა სფერო სრულად შეკრულია
+            if (!isExploded && explosionProgress < 0.01) {
+                isExploded = true;
+
+                // 2.5 წამში იწყებს უკან შეკვრას
+                setTimeout(() => {
+                    isExploded = false;
+                }, 2500);
+            }
+        });
+
+        // მაუსის მიყოლის ლოგიკა დაბრუნდა
+        let mouseX = 0, mouseY = 0;
+        let targetScale = 1;
+        let currentScale = 1;
+
+        container.addEventListener('mousemove', (e) => {
+            const rect = container.getBoundingClientRect();
+            mouseX = ((e.clientX - rect.left) / 400) * 2 - 1;
+            mouseY = -((e.clientY - rect.top) / 400) * 2 + 1;
+            if (!isExploded) targetScale = 1.25; // სუნთქვის ზომა მაუსის მიტანისას
+        });
+
+        container.addEventListener('mouseleave', () => {
+            targetScale = 1.0;
+            mouseX = 0;
+            mouseY = 0;
+        });
+
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = clock.getElapsedTime();
+            const posAttr = geometry.attributes.position;
+
+            // პროგრესის მართვა
+            if (isExploded) {
+                explosionProgress += (1 - explosionProgress) * 0.05;
+            } else {
+                explosionProgress += (0 - explosionProgress) * 0.04; // გლუვი დაბრუნება
+            }
+
+            // ნაწილაკების პოზიციების განახლება
+            for (let i = 0; i < particleCount; i++) {
+                const i3 = i * 3;
+                posAttr.array[i3] = THREE.MathUtils.lerp(originalPositions[i3], originalPositions[i3] + explosionDirections[i3], explosionProgress);
+                posAttr.array[i3 + 1] = THREE.MathUtils.lerp(originalPositions[i3 + 1], originalPositions[i3 + 1] + explosionDirections[i3 + 1], explosionProgress);
+                posAttr.array[i3 + 2] = THREE.MathUtils.lerp(originalPositions[i3 + 2], originalPositions[i3 + 2] + explosionDirections[i3 + 2], explosionProgress);
+            }
+            posAttr.needsUpdate = true;
+
+            // ეფექტები (მუშაობს მაშინაც, როცა ნაწილობრივ აფეთქებულია)
+            particleSystem.rotation.y = time * 0.15;
+            particleSystem.rotation.x = time * 0.07;
+
+            // ნელი სუნთქვა
+            const pulseFactor = targetScale === 1.35 ? 0.08 : 0.04;
+            const pulse = 1 + Math.sin(time * 2.5) * pulseFactor;
+            currentScale += (targetScale * pulse - currentScale) * 0.2;
+            particleSystem.scale.set(currentScale, currentScale, currentScale);
+
+            // მშვიდი ციმციმი
+            material.size = 0.025 + Math.sin(time * 2.5) * 0.004;
+
+            // მაუსის მიყოლა
+            particleSystem.position.x += (mouseX * 0.4 - particleSystem.position.x) * 0.08;
+            particleSystem.position.y += (mouseY * 0.4 - particleSystem.position.y) * 0.08;
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        animate();
+    </script>
+</body>
+
+</html>
